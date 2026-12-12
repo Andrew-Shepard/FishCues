@@ -15,7 +15,9 @@ vanilla servers.
 
 `<game>\BepInEx\config\online.buddycloud.fishcues.cfg`, created on first launch. Restart after
 editing. `PlinkClip` and `StruggleClip` accept any vanilla sound name, case-insensitive; the two
-volume keys take `0` to silence one cue.
+volume keys take `0` to silence one cue. `StruggleVolume` is gain, so above `1` boosts a quiet clip
+(2.5 is the ceiling). `StrugglePitch` is tape-style, so it shortens the loop as it raises the tone —
+level doesn't move with it.
 
 [37 second demo](https://github.com/Andrew-Shepard/FishCues/releases/download/v0.1.0/FishCues-demo.mp4)
 — play it with sound.

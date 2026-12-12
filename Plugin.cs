@@ -19,7 +19,7 @@ namespace FishCues
     {
         public const string PluginGuid = "online.buddycloud.fishcues";
         public const string PluginName = "FishCues";
-        public const string PluginVersion = "0.1.1";
+        public const string PluginVersion = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static FishCuesPlugin Self;
@@ -37,10 +37,23 @@ namespace FishCues
         private string _struggleName;
 
         // Used when a configured name does not exist, so a typo silences a cue rather than killing it.
+        // The Fishing_BaitSplash set belongs to the fishing rod's own prefab bundle, i.e. it is
+        // resident wherever fishing works - which the area/ambience splashes are not.
         private static readonly string[] PlinkFallbacks =
-            { "Splash_Water_Small3", "Splash_Water_Small1", "UI_Craft_Finish_01" };
+            { "Splash_Water_Small3", "Splash_Water_Small1", "Fishing_BaitSplash1", "Fishing_BaitSplash2",
+              "Fishing_BaitSplash3", "Fishing_BaitSplash4", "UI_Craft_Finish_01" };
+        // Above 1.0 is deliberate: a plain BepInEx float entry is capped at 1.0, which would strand
+        // quiet clips at their own level. The struggle groan records near -47 dBFS, so unity gain is
+        // not loud enough to hear over surf. 2.5 keeps its loudest sample far under clipping.
+        internal const float MaxGain = 2.5f;
+        // Pitch is tape-style: it shifts the clip AND its length, so cycle = clip length / pitch.
+        // 3.0 turns the 4.34 s default groan into a 1.45 s cycle, which is the difference between a
+        // cue that breathes and one that leaves 2.3 s of false calm hanging in the middle.
+        internal const float MinPitch = 0.5f;
+        internal const float MaxPitch = 3.0f;
         private static readonly string[] StruggleFallbacks =
-            { "Tar_Bubble_Loop", "Boil_CauldronBubble_Loop", "Amb_Caves_WaterDrop_01" };
+            { "Amb_WindingTunnel_OneShots_WoodTension_05", "Amb_WindingTunnel_OneShots_RootTension_02",
+              "Items_Bathtub_Bubbles_Loop", "Tar_Bubble_Loop" };
         private static readonly HashSet<string> Warned = new HashSet<string>();
 
         private void Awake()
@@ -50,16 +63,20 @@ namespace FishCues
 
             Enabled = Config.Bind("General", "Enabled", true,
                 "Play the fishing audio cues.");
-            PlinkClip = Config.Bind("General", "PlinkClip", "Splash_Water_Small2",
-                "Name of any vanilla game sound to play when a fish bites. Defaults to a small water splash - wet rather than alarming, and it belongs to fishing rather than to the crafting menu. Free text: the game holds thousands of sounds.");
+            PlinkClip = Config.Bind("General", "PlinkClip", "Fishing_BaitSplash1",
+                "Name of any vanilla game sound to play when a fish bites. Defaults to the rod's own bait-splash: the sound bait makes hitting the water, and the one vanilla sound guaranteed to be loaded wherever fishing works (the old default, the swamp splash Splash_Water_Small2, lives in an ambience bundle the game may not have loaded - it stays first in the fallback list). Free text: the game holds thousands of sounds.");
             PlinkVolume = Config.Bind("General", "PlinkVolume", 0.15f,
                 "Volume of the 'plink' played when a fish bites (0 disables just the plink). The splash peaks near 0 dBFS so it reads louder than the number: 0.3 is +6 dB, 0.1 -3.5 dB.");
-            StruggleClip = Config.Bind("General", "StruggleClip", "Items_Bathtub_Bubbles_Loop",
-                "Looped sound played while the hooked fish struggles. Defaults to a bathtub's bubbles: 21 s long, so no audible cycle, and the bathtub is the only thing in the game that plays it - you will never hear it by accident while fishing.");
-            StruggleVolume = Config.Bind("General", "StruggleVolume", 0.25f,
-                "Volume of the tone played while the hooked fish struggles (0 disables just the tone). Silence means the fish is calm.");
-            StrugglePitch = Config.Bind("General", "StrugglePitch", 1.0f,
-                "Pitch of the struggle tone, 0.5 to 2. Raise it if the tone hides under water and wind.");
+            StruggleClip = Config.Bind("General", "StruggleClip", "Amb_WindingTunnel_OneShots_RootTension_03",
+                "Looped sound played while the hooked fish struggles. Defaults to a Mistlands root-tension groan: 4.34 s per cycle, of which about 2.6 s is quiet, so the cue breathes rather than drone. Area ambience is only resident once the game has loaded that area - if the name is not found you drop to the next sound in the mod's fallback list, and the mod keeps re-checking so the cue starts by itself as soon as the sound loads. One warning line lands in BepInEx\\LogOutput.txt either way. The old default, Items_Bathtub_Bubbles_Loop, is third in that list.");
+            StruggleVolume = Config.Bind("General", "StruggleVolume", 1.55f,
+                new ConfigDescription(
+                    "Gain on the struggle tone. 1.0 is the clip's own level; the default groan records at -46.6 dBFS, so 1.55 (+3.8 dB) is what puts it where the bubbles sat. 0 disables just the tone. Silence still means the fish is calm, but note this clip leaves about 2.6 s of each 4.34 s cycle quiet - that hush is the file, not a calm fish.",
+                    new AcceptableValueRange<float>(0f, MaxGain)));
+            StrugglePitch = Config.Bind("General", "StrugglePitch", 3.0f,
+                new ConfigDescription(
+                    "Pitch of the struggle tone. Tape-style, so it shortens the loop as it goes up: the default 4.34 s groan cycles every 4.34 s at 1.0, 2.29 s at 1.89, 1.45 s at 3.0. Level does not move with pitch, so re-check StruggleVolume by ear after changing it. Raise it if the tone hides under water and wind - wind sits near 2 kHz, so a higher pitch cuts through.",
+                    new AcceptableValueRange<float>(MinPitch, MaxPitch)));
 
             Harmony.CreateAndPatchAll(typeof(FishCuesPlugin).Assembly, PluginGuid);
             Log.LogInfo($"{PluginName} {PluginVersion}: plink on the bite, tone while the fish struggles.");
@@ -162,8 +179,8 @@ namespace FishCues
             {
                 return;
             }
-            _toneSource.volume = Mathf.Clamp01(StruggleVolume.Value);
-            _toneSource.pitch = Mathf.Clamp(StrugglePitch.Value, 0.5f, 2f);
+            _toneSource.volume = Mathf.Clamp(StruggleVolume.Value, 0f, MaxGain);
+            _toneSource.pitch = Mathf.Clamp(StrugglePitch.Value, MinPitch, MaxPitch);
             if (!_toneSource.isPlaying)
             {
                 _toneSource.Play();
