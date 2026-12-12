@@ -7,7 +7,8 @@ Minimal mod to add audio fishing cues for Valheim
 
 ## Install
 
-Copy `FishCues.dll` into `<game>\BepInEx\plugins\`. Needs BepInEx 5.4.2350
+[Thunderstore](https://thunderstore.io/c/valheim/p/nobuddies/FishCues/) (recommended — r2modman/Gale install it for you)
+or copy `FishCues.dll` into `<game>\BepInEx\plugins\`. Needs BepInEx 5.4.2350
 (BepInExPack_Valheim). One DLL, no assets, no dependencies. Client-side only, so it is safe on
 vanilla servers.
 

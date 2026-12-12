@@ -1,0 +1,26 @@
+[config]
+schemaVersion = "0.0.1"
+
+[package]
+namespace = "nobuddies"
+name = "FishCues"
+versionNumber = "0.1.2"
+description = "Minimal client-side mod to only add audio fishing cues for Valheim"
+websiteUrl = "https://github.com/Andrew-Shepard/FishCues"
+containsNsfwContent = false
+
+[package.dependencies]
+denikson-BepInExPack_Valheim = "5.4.2350"
+
+[build]
+icon = "./package/icon.png"
+readme = "./README.md"
+outdir = "./build"
+
+[[build.copy]]
+source = "./bin/Release/net472/FishCues.dll"
+target = ""
+
+[publish]
+repository = "https://thunderstore.io"
+communities = [ "valheim", ]
